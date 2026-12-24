@@ -1,0 +1,57 @@
+services:
+  identity-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: identity-service:1.0
+    ports: # port de l'ordinateur hote : port du container
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-identity}:${POSTGRES_PASSWORD:-identity}@postgres:5432/${POSTGRES_DB:-identity}
+      - SECRET_KEY=${SECRET_KEY:?definir SECRET_KEY dans le fichier .env}
+      - JWT_EXPIRE_MINUTES=${JWT_EXPIRE_MINUTES:-30}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    depends_on: # docker attend que postgres et redis soient prets
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - net_identity
+
+  postgres: # pas de port expose : accessible seulement depuis le reseau docker
+    image: postgres:17-alpine
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-identity}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-identity}
+      - POSTGRES_DB=${POSTGRES_DB:-identity}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes: # conserve les donnees si le container est supprime
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - net_identity
+
+  redis: # stocke les tokens revoques (logout)
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - redis_data:/data
+    networks:
+      - net_identity
+
+networks:
+  net_identity:
+
+volumes:
+  postgres_data:
+  redis_data:

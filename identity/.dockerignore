@@ -1,0 +1,13 @@
+.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+logs/
+*.db
+.env
+.env.*
+Dockerfile
+compose.yaml
+requirements-dev.txt
+pytest.ini

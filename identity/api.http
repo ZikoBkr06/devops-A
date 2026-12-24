@@ -1,0 +1,191 @@
+###############################################################
+# Identity Service - tests HTTP
+# Extension VS Code : "REST Client" (humao.rest-client)
+# Cliquer sur "Send Request" au-dessus de chaque requete.
+# Lancer d'abord le service : docker compose up -d
+#
+# Ordre conseille : executer les requetes de haut en bas
+# (le token du login est reutilise automatiquement).
+###############################################################
+
+@baseUrl = http://localhost:8000
+@email = test11@example.com
+@username = tester
+@password = Secret123!
+@token = {{login.response.body.access_token}}
+
+
+###############################################################
+# 0. HEALTH
+###############################################################
+
+### Health check -> 200
+GET {{baseUrl}}/health
+
+
+###############################################################
+# 1. REGISTER
+###############################################################
+
+### Register OK -> 201 (409 si deja execute une fois)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+### Register email deja utilise -> 409
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+### Register email deja utilise (majuscules) -> 409
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "TEST@Example.com",
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+### Register email invalide -> 422
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "pas-un-email",
+  "username": "{{username}}",
+  "password": "{{password}}"
+}
+
+### Register mot de passe trop court (< 8) -> 422
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "court@example.com",
+  "username": "{{username}}",
+  "password": "123"
+}
+
+### Register username trop court (< 3) -> 422
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "user2@example.com",
+  "username": "ab",
+  "password": "{{password}}"
+}
+
+### Register champs manquants -> 422
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}"
+}
+
+
+###############################################################
+# 2. LOGIN
+###############################################################
+
+### Login OK -> 200 (le token est stocke dans @token)
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/x-www-form-urlencoded
+
+username={{email}}&password={{password}}
+
+### Login mauvais mot de passe -> 401
+POST {{baseUrl}}/auth/login
+Content-Type: application/x-www-form-urlencoded
+
+username={{email}}&password=mauvais-mdp
+
+### Login email inconnu -> 401
+POST {{baseUrl}}/auth/login
+Content-Type: application/x-www-form-urlencoded
+
+username=inconnu@example.com&password={{password}}
+
+### Login email invalide -> 422
+POST {{baseUrl}}/auth/login
+Content-Type: application/x-www-form-urlencoded
+
+username=pas-un-email&password={{password}}
+
+
+###############################################################
+# 3. CURRENT USER (/auth/me)
+###############################################################
+
+### Me avec token valide -> 200
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{token}}
+
+### Me sans token -> 401
+GET {{baseUrl}}/auth/me
+
+### Me avec token invalide -> 401
+GET {{baseUrl}}/auth/me
+Authorization: Bearer nimportequoi
+
+### Me avec token signe par une autre cle -> 401
+# payload: {"sub":"1","jti":"x","exp":9999999999}
+GET {{baseUrl}}/auth/me
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwianRpIjoieCIsImV4cCI6OTk5OTk5OTk5OX0.ZmF1c3NlLXNpZ25hdHVyZS1wb3VyLWxlLXRlc3Q
+
+### Me avec mauvais schema (Basic au lieu de Bearer) -> 401
+GET {{baseUrl}}/auth/me
+Authorization: Basic dGVzdDp0ZXN0
+
+
+###############################################################
+# 4. LOGOUT
+###############################################################
+
+### Logout sans token -> 401
+POST {{baseUrl}}/auth/logout
+
+### Logout avec token invalide -> 401
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer nimportequoi
+
+### Logout OK -> 200
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{token}}
+
+### Me apres logout (token revoque) -> 401
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{token}}
+
+### Logout une 2eme fois avec le meme token -> 401
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{token}}
+
+
+###############################################################
+# 5. RECONNEXION APRES LOGOUT
+###############################################################
+
+### Nouveau login -> 200 (nouveau token)
+# @name relogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/x-www-form-urlencoded
+
+username={{email}}&password={{password}}
+
+### Me avec le nouveau token -> 200
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{relogin.response.body.access_token}}
